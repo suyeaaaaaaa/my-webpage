@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>혈당 조절 시뮬레이터 | 생명과학Ⅰ 항상성</title>
+<style>
+  :root{
+    --bg:#f5f6fa; --panel:#ffffff; --ink:#1d2232; --muted:#6b7285; --line:#e2e5ee;
+    --glu:#e5484d; --ins:#2f6fed; --gcg:#f59e0b; --ok:#16a34a; --pred:#8b5cf6; --ghost:#9aa1b2;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;background:var(--bg);color:var(--ink)}
+  header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 18px;background:#fff;border-bottom:1px solid var(--line)}
+  header h1{font-size:20px;margin:0}
+  header .sub{font-size:13px;color:var(--muted);margin-left:8px;font-weight:400}
+  .clock{font-variant-numeric:tabular-nums;font-size:22px;font-weight:700}
+  .clock small{font-size:13px;color:var(--muted);font-weight:500;margin-right:6px}
+  main{display:grid;grid-template-columns:270px minmax(0,1fr) 350px;gap:12px;padding:12px}
+  @media (max-width:1250px){main{grid-template-columns:1fr}}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+  .panel + .panel{margin-top:12px}
+  .panel h2{font-size:14px;margin:0 0 10px;color:var(--muted);font-weight:600}
+  button{font-family:inherit;font-size:14px;cursor:pointer;border-radius:9px;border:1px solid var(--line);background:#fff;color:var(--ink);padding:8px 10px;transition:background .15s,transform .05s}
+  button:hover{background:#f0f2f8}
+  button:active{transform:scale(.98)}
+  button.primary{background:var(--ink);color:#fff;border-color:var(--ink)}
+  button.primary:hover{background:#343b52}
+  button.on{background:#eef3ff;border-color:var(--ins);color:var(--ins);font-weight:600}
+  .seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+  .seg button{padding:8px 4px;font-size:13px}
+  .actions{display:grid;grid-template-columns:1fr;gap:8px}
+  .actions button{font-size:16px;padding:11px 10px;text-align:left}
+  .row{display:flex;gap:6px;align-items:center}
+  .row button{flex:1}
+  label.slider{display:block;font-size:13px;color:var(--muted);margin-top:10px}
+  input[type=range]{width:100%}
+  .mission{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:8px;cursor:pointer;font-size:13px;line-height:1.45}
+  .mission:hover{background:#f7f8fc}
+  .mission b{display:block;font-size:13.5px;margin-bottom:2px}
+  .mission.active{border-color:var(--ins);background:#eef3ff}
+  .question{display:none;background:#fffbe9;border:1px solid #f3dc8a;border-radius:12px;padding:10px 14px;margin-bottom:12px;font-size:17px;font-weight:600;line-height:1.5}
+  .question.show{display:block}
+  .question small{display:block;font-size:13px;font-weight:500;color:#8a6d00;margin-bottom:2px}
+  .chartbox{position:relative}
+  canvas{display:block;width:100%}
+  #gluChart{height:330px}
+  #hormChart{height:170px}
+  canvas.predicting{cursor:crosshair;outline:2px dashed var(--pred);outline-offset:2px;border-radius:8px}
+  .legend{display:flex;flex-wrap:wrap;gap:14px;font-size:12.5px;color:var(--muted);margin:6px 0 2px 4px}
+  .legend i{display:inline-block;width:18px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px}
+  .readouts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 12px}
+  .card .k{font-size:12px;color:var(--muted)}
+  .card .v{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}
+  .card .v small{font-size:12px;font-weight:500;color:var(--muted);margin-left:3px}
+  .tag{display:inline-block;font-size:12px;font-weight:600;padding:1px 8px;border-radius:99px;margin-left:4px;vertical-align:middle}
+  .tag.low{background:#fff4d6;color:#a16207}.tag.normal{background:#e7f8ee;color:#15803d}.tag.high{background:#fde8e8;color:#b91c1c}
+  svg text{font-family:inherit}
+  .org{font-size:13px;font-weight:700;fill:var(--ink)}
+  .small{font-size:11px;fill:var(--muted)}
+  .cell{font-size:14px;font-weight:700;fill:#fff}
+  #explain{list-style:none;margin:0;padding:0;font-size:14px;line-height:1.5}
+  #explain li{padding:6px 8px;border-radius:8px;margin-bottom:5px;background:#f7f8fc}
+  #explain li.ins{border-left:4px solid var(--ins)}
+  #explain li.gcg{border-left:4px solid var(--gcg)}
+  #explain li.glu{border-left:4px solid var(--glu)}
+  #explain li.info{border-left:4px solid var(--ghost)}
+  .note{font-size:11.5px;color:var(--muted);margin-top:8px}
+  .hint{font-size:12px;color:var(--pred);margin-top:6px;display:none}
+  .hint.show{display:block}
+</style>
+</head>
+<body>
+<header>
+  <h1>🩸 혈당 조절 시뮬레이터 <span class="sub">생명과학Ⅰ · 항상성과 음성 피드백</span></h1>
+  <div class="clock"><span id="clock">07:00</span></div>
+</header>
+
+<main>
+  <!-- ===== 왼쪽: 조작 ===== -->
+  <section>
+
+    <div class="panel">
+      <h2>① 행동하기</h2>
+      <div class="actions">
+        <button id="btnMeal">🍚 식사하기 (밥 한 끼)</button>
+        <button id="btnExercise">🏃 운동하기 (60분)</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>② 시뮬레이션</h2>
+      <div class="row">
+        <button id="btnPlay" class="primary">▶ 시작</button>
+        <button id="btnReset">↺ 처음부터</button>
+      </div>
+      <label class="slider">속도: 1초 = <b id="speedVal">20</b>분
+        <input type="range" id="speed" min="5" max="60" step="5" value="20">
+      </label>
+    </div>
+
+    <div class="panel">
+      <h2>③ 예측하고 비교하기</h2>
+      <div class="row" style="margin-bottom:6px">
+        <button id="btnPredict">✏️ 예측 그리기</button>
+        <button id="btnPredClear">지우기</button>
+      </div>
+      <div class="hint" id="predHint">혈당 그래프 위에 마우스로 예측 곡선을 그려 보세요.</div>
+      <div class="row">
+        <button id="btnGhost">📌 현재 그래프 저장</button>
+        <button id="btnGhostClear">지우기</button>
+      </div>
+      <div class="note">저장한 그래프는 회색으로 남아서, 처음부터 다시 실행할 때 비교할 수 있어요.</div>
+    </div>
+  </section>
+
+  <!-- ===== 가운데: 그래프 ===== -->
+  <section>
+    <div class="question" id="question"><small id="qTitle">탐구 질문</small><span id="qText"></span></div>
+
+    <div class="readouts">
+      <div class="card"><div class="k">혈당 <span class="tag normal" id="gluTag">정상</span></div><div class="v" id="vG">90<small>mg/dL</small></div></div>
+      <div class="card"><div class="k">인슐린 (상대량)</div><div class="v" id="vI" style="color:var(--ins)">1.6</div></div>
+      <div class="card"><div class="k">글루카곤 (상대량)</div><div class="v" id="vGn" style="color:var(--gcg)">1.0</div></div>
+      <div class="card"><div class="k">간 글리코젠</div><div class="v" id="vL" style="color:#8b5cf6">75<small>%</small></div></div>
+    </div>
+
+    <div class="panel chartbox">
+      <h2>혈당 변화</h2>
+      <canvas id="gluChart"></canvas>
+      <div class="legend">
+        <span><i style="background:var(--glu)"></i>혈당</span>
+        <span><i style="background:var(--pred)"></i>내 예측</span>
+        <span><i style="background:var(--ghost)"></i>저장한 그래프</span>
+        <span><i style="background:#cdeed8;height:10px"></i>정상 범위(70~140)</span>
+      </div>
+    </div>
+    <div class="panel chartbox">
+      <h2>호르몬 변화</h2>
+      <canvas id="hormChart"></canvas>
+      <div class="legend">
+        <span><i style="background:var(--ins)"></i>인슐린 (이자 β세포)</span>
+        <span><i style="background:var(--gcg)"></i>글루카곤 (이자 α세포)</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== 오른쪽: 몸 속 모습 + 설명 + 탐구 과제 ===== -->
+  <section>
+    <div class="panel">
+      <h2>이자 → 간: 호르몬 이동</h2>
+      <svg id="body" viewBox="0 0 340 190" width="100%">
+        <!-- 이자 -->
+        <g transform="translate(8,24)">
+          <rect width="118" height="130" rx="16" fill="#fdf3e8" stroke="#ebcfae"/>
+          <text x="59" y="24" text-anchor="middle" class="org">이자 (이자섬)</text>
+          <circle id="betaCell" cx="59" cy="58" r="19" fill="#2f6fed"/>
+          <text x="59" y="63" text-anchor="middle" class="cell">β</text>
+          <circle id="alphaCell" cx="59" cy="104" r="19" fill="#f59e0b"/>
+          <text x="59" y="109" text-anchor="middle" class="cell">α</text>
+        </g>
+
+        <!-- 간 -->
+        <g transform="translate(214,24)">
+          <rect width="118" height="130" rx="16" fill="#f6eaea" stroke="#dcb6b6"/>
+          <text x="59" y="24" text-anchor="middle" class="org">간</text>
+          <text x="59" y="50" text-anchor="middle" class="small">글리코젠 저장량</text>
+          <rect x="14" y="58" width="90" height="14" rx="7" fill="#ebe7f5"/>
+          <rect id="glyBar" x="14" y="58" width="68" height="14" rx="7" fill="#8b5cf6"/>
+          <text id="liverAct1" x="59" y="98" text-anchor="middle" class="org" style="font-size:12px">균형 상태</text>
+          <text id="liverAct2" x="59" y="116" text-anchor="middle" class="small"></text>
+        </g>
+
+        <!-- 이동 경로 -->
+        <path id="pathIns" d="M126,82 C160,58 180,58 214,82" fill="none" stroke="#2f6fed" stroke-width="2" stroke-dasharray="4 5" opacity=".45"/>
+        <path id="pathGcg" d="M126,128 C160,152 180,152 214,128" fill="none" stroke="#f59e0b" stroke-width="2" stroke-dasharray="4 5" opacity=".55"/>
+        <text x="170" y="52" text-anchor="middle" style="font-size:12px;font-weight:700;fill:#2f6fed">인슐린</text>
+        <text x="170" y="172" text-anchor="middle" style="font-size:12px;font-weight:700;fill:#c27803">글루카곤</text>
+        <g id="hormones"></g>
+      </svg>
+    </div>
+
+    <div class="panel">
+      <h2>실시간 해설</h2>
+      <ul id="explain"></ul>
+    </div>
+
+    <div class="panel">
+      <h2>탐구 과제 (누르면 해당 상태로 시작)</h2>
+      <div id="missions"></div>
+      <div class="note">※ 교육용으로 단순화한 모델이라 수치는 실제 측정값과 다를 수 있어요.</div>
+    </div>
+  </section>
+</main>
+
+<script>
+// =====================================================================
+//  모델 (1 step = 1분)
+//  G: 혈당(mg/dL), I: 이자에서 분비된 인슐린, X: 주사한 인슐린,
+//  Gn: 글루카곤, M: 소화관에 남은 포도당, L: 간 글리코젠(%), E: 운동 강도
+// =====================================================================
+// MODEL-START
+const MODES = {
+  normal: { name: '정상', beta: 1.0, sens: 1.0 }
+};
+
+function newState() {
+  return { t:0, G:90, I:1.6, X:0, Gn:1, M:0, L:75, E:0, exLeft:0,
+           Ra:0, U:0, Hep:0, renal:0, Iblood:1.6 };
+}
+
+function stepModel(S, m, dt) {
+  // 1) 소화관에서 포도당 흡수
+  const Ra = 0.03 * S.M;
+  S.M = Math.max(0, S.M - Ra * dt);
+
+  // 2) 운동 강도
+  const Et = S.exLeft > 0 ? 1 : 0;
+  S.E += (Et - S.E) * Math.min(1, dt / 8);
+  if (S.exLeft > 0) S.exLeft = Math.max(0, S.exLeft - dt);
+
+  // 3) 인슐린: 혈당이 높을수록 β세포가 많이 분비 (음성 피드백)
+  const It = m.beta * (1 + Math.max(0, S.G - 85) * 0.12) * (1 - 0.3 * S.E);
+  S.I += (It - S.I) * Math.min(1, dt / 15);
+  S.X = Math.max(0, S.X - S.X * dt / 90);
+  const Iblood = S.I + S.X;
+  const Ieff = Iblood * m.sens;            // 표적세포가 실제로 느끼는 인슐린 효과
+
+  // 4) 글루카곤: 혈당이 낮을수록 α세포가 많이 분비
+  let Gt = S.G < 90 ? 1 + (90 - S.G) * 0.15 : Math.max(0.3, 1 - (S.G - 90) * 0.01);
+  Gt += 0.6 * S.E;
+  S.Gn += (Gt - S.Gn) * Math.min(1, dt / 10);
+
+  // 5) 조직 세포의 포도당 흡수 (인슐린 의존 + 운동)
+  const U = (0.0025 + 0.002 * Ieff + 0.0065 * S.E) * S.G;
+
+  // 6) 간: 글루카곤 → 글리코젠 분해(방출), 인슐린 → 글리코젠 합성(저장)
+  let Hep = 0.35 * S.Gn + 0.355 - 0.12 * Ieff;
+  if (Hep > 0 && S.L <= 0)   Hep = Math.min(Hep, 0.25);
+  if (Hep < 0 && S.L >= 100) Hep = Math.max(Hep, -0.05);
+  S.L = Math.min(100, Math.max(0, S.L - Hep * dt * (Hep < 0 ? 0.25 : 0.06)));
+
+  // 7) 콩팥: 혈당이 약 180을 넘으면 오줌으로 포도당 배출
+  const renal = S.G > 180 ? (S.G - 180) * 0.01 : 0;
+
+  S.G = Math.max(20, S.G + (Ra + Hep - U - renal) * dt);
+  S.t += dt;
+  S.Ra = Ra; S.U = U; S.Hep = Hep; S.renal = renal; S.Iblood = Iblood;
+}
+
+function equilibrate(m) {
+  const S = newState();
+  for (let i = 0; i < 900; i++) stepModel(S, m, 1);
+  S.t = 0; S.L = 75; S.M = 0; S.X = 0; S.E = 0; S.exLeft = 0;
+  return S;
+}
+// MODEL-END
+
+// =====================================================================
+//  앱 상태
+// =====================================================================
+let mode = 'normal';
+let S = equilibrate(MODES[mode]);
+let hist = [];
+let events = [];
+let ghost = null;
+let predictions = [];
+let running = false, predictMode = false;
+let speed = 20;
+const START_HOUR = 7;      // 오전 7시 출발
+const WINDOW = 480;        // 그래프에 8시간 표시
+
+const MISSIONS = [
+  { title:'과제 1. 밥을 먹으면?',
+    q:'밥을 먹은 뒤 혈당은 어떻게 변할까? 인슐린은 언제 가장 많이 분비될까?',
+    desc:'식사 후 혈당·인슐린 변화와 간의 글리코젠 저장을 관찰해요.' },
+  { title:'과제 2. 운동을 하면?',
+    q:'운동하면 혈당이 계속 떨어질까? 글루카곤과 간은 어떻게 반응할까?',
+    desc:'운동 중 글루카곤 분비와 간 글리코젠 변화를 관찰해요.' }
+];
+
+// =====================================================================
+//  조작
+// =====================================================================
+const $ = id => document.getElementById(id);
+
+function clockStr(t) {
+  const total = START_HOUR * 60 + Math.round(t);
+  const h = Math.floor(total / 60) % 24, mi = total % 60;
+  return String(h).padStart(2,'0') + ':' + String(mi).padStart(2,'0');
+}
+
+function addEvent(label, color) { events.push({ t:S.t, label, color }); }
+
+function reset() {
+  S = equilibrate(MODES[mode]);
+  hist = [{ t:0, G:S.G, I:S.Iblood, Gn:S.Gn }];
+  events = [];
+  setRunning(false);
+  updateExerciseBtn();
+}
+
+
+function setRunning(r) {
+  running = r;
+  $('btnPlay').textContent = r ? '⏸ 일시정지' : '▶ 시작';
+  if (r && predictMode) togglePredict();
+}
+
+function togglePredict() {
+  predictMode = !predictMode;
+  $('btnPredict').classList.toggle('on', predictMode);
+  $('gluChart').classList.toggle('predicting', predictMode);
+  $('predHint').classList.toggle('show', predictMode);
+  if (predictMode && running) setRunning(false);
+}
+
+function updateExerciseBtn() {
+  const b = $('btnExercise');
+  if (S.exLeft > 0) { b.classList.add('on'); b.textContent = '🏃 운동 중… (' + Math.ceil(S.exLeft) + '분 남음)'; }
+  else { b.classList.remove('on'); b.textContent = '🏃 운동하기 (60분)'; }
+}
+
+$('btnMeal').onclick = () => { S.M += 120; addEvent('식사', '#e5484d'); if (!running) setRunning(true); };
+$('btnExercise').onclick = () => {
+  if (S.exLeft > 0) { S.exLeft = 0; addEvent('운동 끝', '#16a34a'); }
+  else { S.exLeft = 60; addEvent('운동', '#16a34a'); if (!running) setRunning(true); }
+  updateExerciseBtn();
+};
+$('btnPlay').onclick = () => setRunning(!running);
+$('btnReset').onclick = reset;
+$('speed').oninput = e => { speed = +e.target.value; $('speedVal').textContent = speed; };
+$('btnPredict').onclick = togglePredict;
+$('btnPredClear').onclick = () => { predictions = []; };
+$('btnGhost').onclick = () => {
+  if (hist.length < 2) return;
+  ghost = { pts: hist.map(p => ({ t:p.t, G:p.G })) };
+};
+$('btnGhostClear').onclick = () => { ghost = null; };
+
+// 탐구 과제 카드
+MISSIONS.forEach((ms, i) => {
+  const d = document.createElement('div');
+  d.className = 'mission';
+  d.innerHTML = '<b>' + ms.title + '</b>' + ms.desc;
+  d.onclick = () => {
+    document.querySelectorAll('.mission').forEach(x => x.classList.remove('active'));
+    d.classList.add('active');
+    reset();
+    $('qTitle').textContent = '탐구 질문 · ' + ms.title;
+    $('qText').textContent = ms.q;
+    $('question').classList.add('show');
+  };
+  $('missions').appendChild(d);
+});
+
+// =====================================================================
+//  그래프
+// =====================================================================
+const PAD = { l:56, r:14, t:12, b:26 };
+
+function setupCanvas(c) {
+  const r = c.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+  const W = Math.round(r.width * d), H = Math.round(r.height * d);
+  if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+  const ctx = c.getContext('2d');
+  ctx.setTransform(d, 0, 0, d, 0, 0);
+  return { ctx, w:r.width, h:r.height };
+}
+
+function timeWindow() {
+  const t0 = Math.max(0, S.t - 300);
+  return [t0, t0 + WINDOW];
+}
+
+function makeScale(w, h, t0, t1, y0, y1) {
+  const pw = w - PAD.l - PAD.r, ph = h - PAD.t - PAD.b;
+  return {
+    x: t => PAD.l + (t - t0) / (t1 - t0) * pw,
+    y: v => PAD.t + (1 - (v - y0) / (y1 - y0)) * ph,
+    tx: px => t0 + (px - PAD.l) / pw * (t1 - t0),
+    vy: py => y0 + (1 - (py - PAD.t) / ph) * (y1 - y0)
+  };
+}
+
+function drawAxes(ctx, w, h, sc, t0, t1, y0, y1, ystep) {
+  ctx.font = '11px sans-serif';
+  ctx.fillStyle = '#6b7285';
+  ctx.strokeStyle = '#eceef4';
+  ctx.lineWidth = 1;
+  ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  for (let v = y0; v <= y1 + 1e-9; v += ystep) {
+    const y = sc.y(v);
+    ctx.beginPath(); ctx.moveTo(PAD.l, y); ctx.lineTo(w - PAD.r, y); ctx.stroke();
+    ctx.fillText(String(Math.round(v * 10) / 10), PAD.l - 6, y);
+  }
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  const first = Math.ceil(t0 / 60) * 60;
+  for (let t = first; t <= t1; t += 60) {
+    const x = sc.x(t);
+    ctx.beginPath(); ctx.moveTo(x, PAD.t); ctx.lineTo(x, h - PAD.b); ctx.stroke();
+    ctx.fillText(clockStr(t), x, h - PAD.b + 6);
+  }
+}
+
+function drawLine(ctx, sc, pts, key, color, width, dash, t0, t1) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(PAD.l, 0, 10000, 10000); ctx.clip();
+  ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash || []);
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  ctx.beginPath();
+  let started = false;
+  for (const p of pts) {
+    if (p.t < t0 - 2 || p.t > t1 + 2) { started = false; continue; }
+    const x = sc.x(p.t), y = sc.y(p[key]);
+    if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawEventsAndNow(ctx, w, h, sc, t0, t1, withLabels) {
+  ctx.save();
+  ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  events.forEach((ev, i) => {
+    if (ev.t < t0 || ev.t > t1) return;
+    const x = sc.x(ev.t);
+    ctx.strokeStyle = ev.color; ctx.setLineDash([3, 3]); ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(x, PAD.t); ctx.lineTo(x, h - PAD.b); ctx.stroke();
+    if (withLabels) { ctx.fillStyle = ev.color; ctx.fillText(ev.label, x + 3, PAD.t + 2 + (i % 3) * 13); }
+  });
+  ctx.setLineDash([]);
+  const xn = sc.x(S.t);
+  ctx.strokeStyle = 'rgba(29,34,50,.35)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(xn, PAD.t); ctx.lineTo(xn, h - PAD.b); ctx.stroke();
+  ctx.restore();
+}
+
+function drawGlucose() {
+  const c = $('gluChart'); const { ctx, w, h } = setupCanvas(c);
+  const [t0, t1] = timeWindow(); const y0 = 0, y1 = 350;
+  const sc = makeScale(w, h, t0, t1, y0, y1);
+  ctx.clearRect(0, 0, w, h);
+
+  // 정상 범위
+  ctx.fillStyle = 'rgba(22,163,74,.12)';
+  ctx.fillRect(PAD.l, sc.y(140), w - PAD.l - PAD.r, sc.y(70) - sc.y(140));
+  drawAxes(ctx, w, h, sc, t0, t1, y0, y1, 50);
+
+  ctx.save(); ctx.fillStyle = '#15803d'; ctx.font = '11px sans-serif'; ctx.textBaseline = 'top';
+  ctx.fillText('정상 범위', PAD.l + 6, sc.y(140) + 3); ctx.restore();
+
+  if (ghost) drawLine(ctx, sc, ghost.pts, 'G', '#9aa1b2', 2.5, [], t0, t1);
+  predictions.forEach(st => drawLine(ctx, sc, st, 'G', '#8b5cf6', 3, [7, 5], t0, t1));
+  drawLine(ctx, sc, hist, 'G', '#e5484d', 3, [], t0, t1);
+  drawEventsAndNow(ctx, w, h, sc, t0, t1, true);
+
+  // 현재 점
+  ctx.fillStyle = '#e5484d';
+  ctx.beginPath(); ctx.arc(sc.x(S.t), sc.y(Math.min(S.G, y1)), 5, 0, Math.PI * 2); ctx.fill();
+
+  ctx.save(); ctx.fillStyle = '#6b7285'; ctx.font = '11px sans-serif';
+  ctx.translate(12, h / 2); ctx.rotate(-Math.PI / 2); ctx.textAlign = 'center';
+  ctx.fillText('혈당 (mg/dL)', 0, 0); ctx.restore();
+
+  c._scale = sc;
+}
+
+function drawHormones() {
+  const c = $('hormChart'); const { ctx, w, h } = setupCanvas(c);
+  const [t0, t1] = timeWindow(); const y0 = 0, y1 = 15;
+  const sc = makeScale(w, h, t0, t1, y0, y1);
+  ctx.clearRect(0, 0, w, h);
+  drawAxes(ctx, w, h, sc, t0, t1, y0, y1, 3);
+  drawLine(ctx, sc, hist, 'Gn', '#f59e0b', 3, [], t0, t1);
+  drawLine(ctx, sc, hist, 'I', '#2f6fed', 3, [], t0, t1);
+  drawEventsAndNow(ctx, w, h, sc, t0, t1, false);
+  ctx.save(); ctx.fillStyle = '#6b7285'; ctx.font = '11px sans-serif';
+  ctx.translate(12, h / 2); ctx.rotate(-Math.PI / 2); ctx.textAlign = 'center';
+  ctx.fillText('상대량', 0, 0); ctx.restore();
+}
+
+// 예측 그리기
+(function () {
+  const c = $('gluChart');
+  let cur = null;
+  function pt(e) {
+    const r = c.getBoundingClientRect(), sc = c._scale;
+    return { t: sc.tx(e.clientX - r.left), G: Math.max(0, Math.min(350, sc.vy(e.clientY - r.top))) };
+  }
+  c.addEventListener('pointerdown', e => {
+    if (!predictMode) return;
+    c.setPointerCapture(e.pointerId);
+    cur = [pt(e)]; predictions.push(cur);
+  });
+  c.addEventListener('pointermove', e => { if (cur) cur.push(pt(e)); });
+  const end = () => { cur = null; };
+  c.addEventListener('pointerup', end);
+  c.addEventListener('pointercancel', end);
+})();
+
+// =====================================================================
+//  몸 속 그림 + 해설
+// =====================================================================
+// 이자 → 간 호르몬 입자 (분비량이 많을수록 많이, 진하게)
+const NS = 'http://www.w3.org/2000/svg';
+const flows = {
+  ins: { path: null, color: '#2f6fed', items: [], acc: 0 },
+  gcg: { path: null, color: '#f59e0b', items: [], acc: 0 }
+};
+let lastDtReal = 0;
+
+function updateFlow(f, level, dtReal) {
+  if (!f.path) f.path = document.getElementById(f === flows.ins ? 'pathIns' : 'pathGcg');
+  const len = f.path.getTotalLength();
+  const g = document.getElementById('hormones');
+  if (running) {
+    f.acc += level * 0.7 * dtReal;            // 분비량에 비례해 입자 생성
+    while (f.acc >= 1 && f.items.length < 40) {
+      f.acc -= 1;
+      const el = document.createElementNS(NS, 'circle');
+      el.setAttribute('r', 4.5); el.setAttribute('fill', f.color);
+      g.appendChild(el); f.items.push({ el, s: 0 });
+    }
+  }
+  for (let i = f.items.length - 1; i >= 0; i--) {
+    const it = f.items[i];
+    if (running) it.s += dtReal * 0.6;          // 약 1.7초 만에 간에 도착
+    if (it.s >= 1) { it.el.remove(); f.items.splice(i, 1); continue; }
+    const pt = f.path.getPointAtLength(it.s * len);
+    it.el.setAttribute('cx', pt.x.toFixed(1)); it.el.setAttribute('cy', pt.y.toFixed(1));
+    it.el.style.opacity = it.s > 0.85 ? ((1 - it.s) / 0.15).toFixed(2) : 1;
+  }
+}
+
+function updateBody() {
+  const gN = Math.min(1, S.Gn / 5);
+  $('betaCell').style.opacity = 0.35 + 0.65 * Math.min(1, S.I / 8);
+  $('alphaCell').style.opacity = 0.35 + 0.65 * gN;
+  $('betaCell').setAttribute('r', 15 + 7 * Math.min(1, S.I / 8));
+  $('alphaCell').setAttribute('r', 15 + 7 * gN);
+  updateFlow(flows.ins, S.Iblood, lastDtReal);
+  updateFlow(flows.gcg, S.Gn, lastDtReal);
+  $('glyBar').setAttribute('width', (90 * S.L / 100).toFixed(1));
+  if (S.Hep < -0.08)      { $('liverAct1').textContent = '포도당 → 글리코젠'; $('liverAct2').textContent = '저장 (혈당 ↓)'; }
+  else if (S.Hep > 0.08)  { $('liverAct1').textContent = '글리코젠 → 포도당'; $('liverAct2').textContent = '분해·방출 (혈당 ↑)'; }
+  else                    { $('liverAct1').textContent = '균형 상태'; $('liverAct2').textContent = ''; }
+}
+
+function updateReadouts() {
+  $('clock').textContent = clockStr(S.t);
+  $('vG').innerHTML = Math.round(S.G) + '<small>mg/dL</small>';
+  $('vI').textContent = S.Iblood.toFixed(1);
+  $('vGn').textContent = S.Gn.toFixed(1);
+  $('vL').innerHTML = Math.round(S.L) + '<small>%</small>';
+  const tag = $('gluTag');
+  if (S.G < 70) { tag.className = 'tag low'; tag.textContent = '저혈당'; }
+  else if (S.G <= 140) { tag.className = 'tag normal'; tag.textContent = '정상'; }
+  else { tag.className = 'tag high'; tag.textContent = '고혈당'; }
+}
+
+let lastExplain = '';
+function updateExplain() {
+  const L = [];
+  const m = MODES[mode];
+  if (S.G > 125) {
+    L.push(['glu', '혈당이 높아요 (' + Math.round(S.G) + ' mg/dL)']);
+    L.push(['ins', '이자 β세포가 인슐린 분비를 늘려요']);
+  } else if (S.G < 80) {
+    L.push(['glu', '혈당이 낮아요 (' + Math.round(S.G) + ' mg/dL)']);
+    L.push(['gcg', '이자 α세포가 글루카곤 분비를 늘리고, 인슐린 분비는 줄어요']);
+  } else {
+    L.push(['glu', '혈당이 정상 범위에서 유지되고 있어요']);
+  }
+  if (S.Hep < -0.08) L.push(['ins', '인슐린 → 간에서 포도당을 글리코젠으로 합성해 저장해요']);
+  if (S.Hep > 0.08 && S.G < 100) L.push(['gcg', '글루카곤 → 간에서 글리코젠을 포도당으로 분해해 혈액으로 내보내요']);
+  if (S.E > 0.3) L.push(['info', '운동 중: 몸이 포도당을 많이 사용해요']);
+  if (S.M > 5) L.push(['info', '음식 속 포도당이 혈액으로 흡수되고 있어요']);
+  if (S.L < 15) L.push(['info', '간 글리코젠이 거의 바닥났어요']);
+  const html = L.map(([c, t]) => '<li class="' + c + '">' + t + '</li>').join('');
+  if (html !== lastExplain) { $('explain').innerHTML = html; lastExplain = html; }
+}
+
+// =====================================================================
+//  메인 루프
+// =====================================================================
+let last = performance.now(), acc = 0, exBtnTick = 0;
+function frame(now) {
+  const dtReal = Math.min(0.1, (now - last) / 1000); last = now; lastDtReal = dtReal;
+  if (running) {
+    acc += dtReal * speed;
+    while (acc >= 1) {
+      acc -= 1;
+      const wasEx = S.exLeft > 0;
+      stepModel(S, MODES[mode], 1);
+      if (wasEx && S.exLeft <= 0) addEvent('운동 끝', '#16a34a');
+      hist.push({ t:S.t, G:S.G, I:S.Iblood, Gn:S.Gn });
+    }
+  }
+  if (++exBtnTick % 10 === 0) updateExerciseBtn();
+  drawGlucose(); drawHormones(); updateBody(); updateReadouts(); updateExplain();
+  requestAnimationFrame(frame);
+}
+
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.code === 'Space') { e.preventDefault(); setRunning(!running); }
+  if (e.key === 'm' || e.key === 'M') $('btnMeal').click();
+  if (e.key === 'e' || e.key === 'E') $('btnExercise').click();
+  if (e.key === 'r' || e.key === 'R') reset();
+});
+
+reset();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
